@@ -5,7 +5,15 @@ import { Copy } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { flushSync } from "react-dom";
-import { Controller, useForm, type Control, type FieldErrors, type Path, type UseFormRegister } from "react-hook-form";
+import {
+  Controller,
+  useForm,
+  useWatch,
+  type Control,
+  type FieldErrors,
+  type Path,
+  type UseFormRegister,
+} from "react-hook-form";
 import { FormActions, FormSection } from "@/components/layout/form-page";
 import { PageColumns } from "@/components/layout/page-columns";
 import { Button } from "@/components/ui/button";
@@ -20,6 +28,7 @@ import { Stepper } from "@/components/ui/stepper";
 import { TextButton, TextLink } from "@/components/ui/text-link";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { useAddresses, type CustomerAddress } from "@/features/customer";
 import { useCurrentUser } from "@/features/identity";
 import { OnlinePaymentGateway, paymentsApi, type ApprovedCard } from "@/features/payments";
 import { useFeeEstimate, type FeeEstimateRequest } from "@/features/pricing";
@@ -115,6 +124,7 @@ function estimateRequest(values: CreateDeliveryInput): FeeEstimateRequest {
 export function CreateDelivery() {
   const user = useCurrentUser();
   const districts = useDistricts();
+  const addresses = useAddresses();
   const [step, setStep] = React.useState<Step>("details");
   const [created, setCreated] = React.useState<Delivery | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -144,6 +154,19 @@ export function CreateDelivery() {
     if (getValues("pickup.name") === "") setValue("pickup.name", user.fullName);
     if (user.phone && getValues("pickup.phone") === "") setValue("pickup.phone", localPhone(user.phone));
   }, [user, getValues, setValue]);
+
+  const selectAddress = (contact: ContactKey, address: CustomerAddress) => {
+    const values = {
+      name: address.contactName,
+      phone: localPhone(address.phone),
+      addressLine: address.addressLine,
+      city: address.city,
+      district: address.district,
+    };
+    for (const field of ["name", "phone", "addressLine", "city", "district"] as const) {
+      setValue(`${contact}.${field}`, values[field], { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+    }
+  };
 
   const districtName = React.useCallback(
     (code: string) => districts.districts.find((district) => district.code === code)?.name ?? humanizeCode(code),
@@ -231,6 +254,9 @@ export function CreateDelivery() {
             <ContactFields
               key={key}
               contact={key}
+              control={control}
+              addresses={addresses}
+              onSelectAddress={(address) => selectAddress(key, address)}
               register={register}
               errors={errors}
               districts={districts}
@@ -413,6 +439,9 @@ function ReviewStep({
 
 interface ContactFieldsProps {
   contact: ContactKey;
+  control: Control<CreateDeliveryInput, unknown, CreateDeliveryValues>;
+  addresses: ReturnType<typeof useAddresses>;
+  onSelectAddress: (address: CustomerAddress) => void;
   register: UseFormRegister<CreateDeliveryInput>;
   errors: FieldErrors<CreateDeliveryInput>;
   districts: ReturnType<typeof useDistricts>;
@@ -424,13 +453,78 @@ const CONTACT_TEXT: Record<ContactKey, { title: string; description: string }> =
   recipient: { title: "Recipient", description: "Who gets the parcel, and where." },
 };
 
-/** Name, phone, address, city and district of the pickup or the recipient. */
-function ContactFields({ contact, register, errors, districts, districtPlaceholder }: ContactFieldsProps) {
+/** A saved address can fill either contact; all five fields stay editable for this booking. */
+function ContactFields({
+  contact,
+  control,
+  addresses,
+  onSelectAddress,
+  register,
+  errors,
+  districts,
+  districtPlaceholder,
+}: ContactFieldsProps) {
   const fieldErrors = errors[contact];
   const { title, description } = CONTACT_TEXT[contact];
+  const values = useWatch({ control, name: contact });
+  const savedAddresses = addresses.state.status === "ready" ? addresses.state.addresses : [];
+  // Editing a filled field returns the selector to its prompt; reviewing or resetting needs no separate selection state.
+  const selectedId =
+    savedAddresses.find(
+      (address) =>
+        address.contactName === values.name &&
+        localPhone(address.phone) === values.phone &&
+        address.addressLine === values.addressLine &&
+        address.city === values.city &&
+        address.district === values.district,
+    )?.id ?? "";
+  const addressPlaceholder = addresses.state.status === "loading"
+    ? "Loading saved addresses..."
+    : addresses.state.status === "error"
+      ? "Saved addresses unavailable"
+      : savedAddresses.length === 0
+        ? "No saved addresses yet"
+        : "Select a saved address";
+  const addressHelper = addresses.state.status === "error" ? (
+    <>
+      We couldn&apos;t load saved addresses. Enter the details below or{" "}
+      <TextButton onClick={addresses.reload}>try again</TextButton>.
+    </>
+  ) : addresses.state.status === "ready" && savedAddresses.length === 0 ? (
+    <>
+      Enter the details below. You can save addresses on your{" "}
+      <TextLink href="/customer/addresses">Addresses page</TextLink>.
+    </>
+  ) : (
+    "Choose an address to fill in the details, or enter them below. You can edit them before continuing."
+  );
 
   return (
     <FormSection title={title} description={description}>
+      <FormField id={`${contact}-saved-address`} label="Saved address" labelHint="(optional)" helper={addressHelper}>
+        {(a11y) => (
+          <Select
+            {...a11y}
+            value={selectedId}
+            disabled={savedAddresses.length === 0}
+            onChange={(event) => {
+              const address = savedAddresses.find((item) => item.id === event.target.value);
+              if (address) onSelectAddress(address);
+            }}
+          >
+            <option value="" disabled>
+              {addressPlaceholder}
+            </option>
+            {savedAddresses.map((address) => (
+              <option key={address.id} value={address.id}>
+                {address.label}{address.isDefault ? " (default pickup)" : ""} - {address.contactName},{" "}
+                {address.addressLine}, {address.city}
+              </option>
+            ))}
+          </Select>
+        )}
+      </FormField>
+
       <FormField id={`${contact}-name`} label="Name" error={fieldErrors?.name?.message}>
         {(a11y) => <Input {...a11y} {...register(`${contact}.name`)} autoComplete="off" />}
       </FormField>
@@ -466,16 +560,22 @@ function ContactFields({ contact, register, errors, districts, districtPlacehold
           }
         >
           {(a11y) => (
-            <Select {...a11y} {...register(`${contact}.district`)} disabled={districts.status !== "ready"}>
-              <option value="" disabled>
-                {districtPlaceholder}
-              </option>
-              {districts.districts.map((district) => (
-                <option key={district.code} value={district.code}>
-                  {district.name}
-                </option>
-              ))}
-            </Select>
+            <Controller
+              control={control}
+              name={`${contact}.district`}
+              render={({ field }) => (
+                <Select {...a11y} {...field} disabled={districts.status !== "ready"}>
+                  <option value="" disabled>
+                    {districtPlaceholder}
+                  </option>
+                  {districts.districts.map((district) => (
+                    <option key={district.code} value={district.code}>
+                      {district.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            />
           )}
         </FormField>
       </div>
