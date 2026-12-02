@@ -265,6 +265,7 @@ test("Admin sidebar has only non-collapsible admin navigation in exact order and
     { title: "Courier Management", href: "/admin/couriers" },
     { title: "Dispatcher Management", href: "/admin/dispatchers" },
     { title: "All Parcels", href: "/admin/parcels" },
+    { title: "Webhook Logs", href: "/admin/webhooks" },
     { title: "Zones & Pricing", href: "/admin/zones" },
     { title: "Delivery Rates", href: "/admin/rates" },
     { title: "Reports & Analytics", href: "/admin/reports" },
@@ -342,6 +343,7 @@ test("Admin sidebar has only non-collapsible admin navigation in exact order and
 
   // Active navigation matching
   assert.equal(navigation.activeHref("ADMIN", "/admin"), "/admin");
+  assert.equal(navigation.activeHref("ADMIN", "/admin/webhooks"), "/admin/webhooks");
   assert.equal(navigation.activeHref("ADMIN", "/admin/couriers/abc-123"), "/admin/couriers");
   assert.equal(navigation.activeHref("ADMIN", "/admin/dispatchers/xyz-789"), "/admin/dispatchers");
   assert.equal(navigation.activeHref("ADMIN", "/admin/account"), undefined);
