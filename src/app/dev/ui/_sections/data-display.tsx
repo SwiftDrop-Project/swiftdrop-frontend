@@ -193,8 +193,21 @@ export function DataDisplay() {
       <Section
         id="tabs"
         title="Tabs"
-        description="Switch between views of the same thing. Active tab: grey-900 label with an orange-600 underline. Scrolls sideways on phones."
+        description="Switch between views of the same thing. Underline (default): grey-900 label with an orange-600 underline. Pills (variant=&quot;pills&quot;): filter chips for one list, the active one filled grey-900. Both scroll sideways on phones."
       >
+        <Example label="Pills" stack>
+          <Tabs defaultValue="all">
+            <TabsList variant="pills" aria-label="Show deliveries">
+              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="active">Active</TabsTrigger>
+              <TabsTrigger value="delivered">Delivered</TabsTrigger>
+              <TabsTrigger value="failed">Failed</TabsTrigger>
+              <TabsTrigger value="returned" disabled>
+                Returned
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </Example>
         <Tabs defaultValue="details">
           <TabsList>
             <TabsTrigger value="details">Details</TabsTrigger>
@@ -245,8 +258,10 @@ export function DataDisplay() {
           <Example label="In progress" stack>
             <Timeline
               items={[
-                { id: "4", title: PARCEL_STATUS_LABEL.OUT_FOR_DELIVERY, description: "With rider Kasun, Kandy", timestamp: "2026-11-03T03:10:00Z" },
-                { id: "3", title: PARCEL_STATUS_LABEL.IN_TRANSIT, description: "Left the Colombo branch", timestamp: "2026-11-02T11:40:00Z" },
+                { id: "6", title: PARCEL_STATUS_LABEL.OUT_FOR_DELIVERY, description: "With rider Kasun, Kandy", timestamp: "2026-11-03T03:10:00Z" },
+                { id: "5", title: PARCEL_STATUS_LABEL.AT_BRANCH, description: "Kandy branch", timestamp: "2026-11-02T16:20:00Z" },
+                { id: "4", title: PARCEL_STATUS_LABEL.IN_TRANSIT, description: "Left the Colombo branch", timestamp: "2026-11-02T11:40:00Z" },
+                { id: "3", title: PARCEL_STATUS_LABEL.AT_BRANCH, description: "Colombo branch", timestamp: "2026-11-02T08:00:00Z" },
                 { id: "2", title: PARCEL_STATUS_LABEL.PICKED_UP, description: "Collected from Nugegoda", timestamp: "2026-11-02T05:15:00Z" },
                 { id: "1", title: PARCEL_STATUS_LABEL.CREATED, timestamp: "2026-11-02T03:30:00Z" },
               ]}

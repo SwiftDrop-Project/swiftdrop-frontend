@@ -1,27 +1,32 @@
 import type { Metadata } from "next";
-import { PageColumns } from "@/components/layout/page-columns";
-import { WelcomeHeading } from "@/components/layout/welcome-heading";
-import { CustomerHelpCard, CustomerParcelsCard, CustomerSetupCard } from "@/features/delivery";
-import { TrackParcelCard } from "@/features/tracking";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { CustomerOverview, CustomerOverviewSkeleton } from "@/features/delivery";
+import { RequireCurrentUser } from "@/features/identity";
 
 export const metadata: Metadata = { title: "Overview" };
 
-/** docs/design/03 Dashboard shell.png */
+/** Overview@1x.png */
 export default function CustomerOverviewPage() {
   return (
     <>
-      <WelcomeHeading description="Send a parcel to any district, or follow one that is on its way to you." />
-      <PageColumns
-        aside={
-          <>
-            <TrackParcelCard />
-            <CustomerHelpCard />
-          </>
+      <PageHeader
+        title="Overview"
+        description="Your deliveries, pickups and fees at a glance."
+        action={
+          <Button asChild>
+            <Link href="/customer/deliveries/new">
+              <Plus aria-hidden="true" />
+              Create delivery
+            </Link>
+          </Button>
         }
-      >
-        <CustomerParcelsCard />
-        <CustomerSetupCard />
-      </PageColumns>
+      />
+      <RequireCurrentUser fallback={<CustomerOverviewSkeleton />}>
+        <CustomerOverview />
+      </RequireCurrentUser>
     </>
   );
 }

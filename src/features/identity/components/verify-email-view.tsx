@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { TextButton, TextLink } from "@/components/ui/text-link";
 import { isApiError, retryMessage } from "@/lib/api";
 import { applyServerFieldErrors } from "@/lib/form-errors";
-import { ROLE_HOME } from "@/lib/roles";
+import { onboardingFromUser, resolvePostAuthDestination } from "@/lib/roles";
 import { authApi } from "../api";
 import { useLeavingPage } from "../hooks/use-leaving-page";
 import { useHydrated, useQueryParam } from "../hooks/use-query-param";
@@ -94,10 +94,20 @@ function EnterCode({
   const [resending, setResending] = React.useState(false);
   const [notice, setNotice] = React.useState<Notice | null>(null);
   const [codeInvalid, setCodeInvalid] = React.useState(false);
+  const inFlightRef = React.useRef(false);
+  const pendingFocusRef = React.useRef(false);
   const resendIn = useCooldown(cooldownKeys.verify(email));
 
+  React.useEffect(() => {
+    if (!submitting && !redirecting && pendingFocusRef.current) {
+      pendingFocusRef.current = false;
+      document.getElementById(CODE_INPUT_ID)?.focus();
+    }
+  }, [submitting, redirecting]);
+
   async function verify(value: string) {
-    if (submitting || value.length !== 6) return;
+    if (inFlightRef.current || submitting || redirecting || value.length !== 6) return;
+    inFlightRef.current = true;
     setSubmitting(true);
     setNotice(null);
     try {
@@ -108,14 +118,16 @@ function EnterCode({
       }
       // Customers are logged in now (the API set the cookie).
       startRedirecting();
-      router.replace(ROLE_HOME[user.role]);
+      router.replace(resolvePostAuthDestination(onboardingFromUser(user)));
     } catch (error) {
       const { title, body } = codeErrorNotice(error);
       setNotice({ tone: "error", title, body });
       setCodeInvalid(true);
       setCode("");
-      document.getElementById(CODE_INPUT_ID)?.focus();
+      // Focus once `disabled` clears after `setSubmitting(false)` commits.
+      pendingFocusRef.current = true;
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   }

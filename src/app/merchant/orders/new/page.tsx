@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/layout/coming-soon";
+import { PageLoadingFallback } from "@/components/layout/page-loading-fallback";
+import { RequireCurrentUser } from "@/features/identity";
+import { CreateOrderForm } from "@/features/merchants";
 
 export const metadata: Metadata = { title: "Create order" };
 
 export default function Page() {
-  return <ComingSoon href="/merchant/orders/new" />;
+  return (
+    <RequireCurrentUser fallback={<PageLoadingFallback label="Loading order form" />}>
+      <CreateOrderForm />
+    </RequireCurrentUser>
+  );
 }
