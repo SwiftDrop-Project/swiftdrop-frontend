@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLoadingFallback } from "@/components/layout/page-loading-fallback";
 import { CreateDelivery } from "@/features/delivery";
+import { RequireCurrentUser } from "@/features/identity";
 
 export const metadata: Metadata = { title: "Create delivery" };
 
@@ -17,7 +19,9 @@ export default function Page() {
         backHref="/customer"
         backLabel="Overview"
       />
-      <CreateDelivery />
+      <RequireCurrentUser fallback={<PageLoadingFallback label="Loading delivery form" />}>
+        <CreateDelivery />
+      </RequireCurrentUser>
     </>
   );
 }

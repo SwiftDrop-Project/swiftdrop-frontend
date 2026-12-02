@@ -74,7 +74,8 @@ test("Every protected role layout and page preserves instant-navigation validati
     );
   }
 
-  // 3. Every protected page either guards directly with RequireCurrentUser or delegates to a guarded component
+  // 3. Every protected page either guards directly with RequireCurrentUser, delegates to a guarded component,
+  // or is one of the two verified legacy admin redirect aliases pointing strictly to the guarded /admin/webhooks page.
   const guardedDelegates = [
     "ComingSoon",
     "AccountSettings",
@@ -86,6 +87,19 @@ test("Every protected role layout and page preserves instant-navigation validati
     "UserDetailView",
     "UserManagement",
   ];
+
+  const legacyAdminWebhookRedirects = new Set([
+    path.normalize("src/app/admin/merchant/webhook-logs/page.tsx"),
+    path.normalize("src/app/admin/merchant/webhooks/page.tsx"),
+  ]);
+
+  const adminWebhooksPagePath = path.join(SRC_ROOT, "app", "admin", "webhooks", "page.tsx");
+  assert.ok(fs.existsSync(adminWebhooksPagePath), "Expected guarded destination src/app/admin/webhooks/page.tsx");
+  assert.match(
+    fs.readFileSync(adminWebhooksPagePath, "utf8"),
+    /<RequireCurrentUser\b/,
+    "Redirect destination src/app/admin/webhooks/page.tsx must remain guarded by <RequireCurrentUser>",
+  );
 
   const protectedPages = PROTECTED_AREAS.flatMap((area) =>
     walkFiles(path.join(SRC_ROOT, "app", area)).filter((file) => file.endsWith("page.tsx")),
@@ -101,6 +115,25 @@ test("Every protected role layout and page preserves instant-navigation validati
     assert.doesNotMatch(source, /\bfetch\s*\(/, `Unexpected server fetch() in ${rel}`);
     assert.doesNotMatch(source, /\bcookies\s*\(/, `Unexpected cookies() call in ${rel}`);
     assert.doesNotMatch(source, /\bheaders\s*\(/, `Unexpected headers() call in ${rel}`);
+
+    if (legacyAdminWebhookRedirects.has(path.normalize(rel))) {
+      assert.match(
+        source,
+        /import\s*\{\s*redirect\s*\}\s*from\s*["']next\/navigation["']/,
+        `Legacy alias ${rel} must import redirect from next/navigation`,
+      );
+      assert.match(
+        source,
+        /redirect\(\s*["']\/admin\/webhooks["']\s*\)/,
+        `Legacy alias ${rel} must redirect strictly to /admin/webhooks`,
+      );
+      assert.doesNotMatch(
+        source,
+        /<[A-Za-z]/,
+        `Legacy redirect alias ${rel} must not render JSX`,
+      );
+      continue;
+    }
 
     const usesDirectGuard = source.includes("<RequireCurrentUser");
     const usesGuardedDelegate = guardedDelegates.some((name) => new RegExp(`<${name}\\b`).test(source));
@@ -119,6 +152,8 @@ test("Every protected role layout and page preserves instant-navigation validati
     "src/features/identity/components/courier-detail-view.tsx",
     "src/features/identity/components/dispatcher-management.tsx",
     "src/features/identity/components/dispatcher-detail-view.tsx",
+    "src/features/identity/components/user-detail-view.tsx",
+    "src/features/identity/components/user-management.tsx",
   ];
 
   for (const relFile of delegateFiles) {
@@ -129,6 +164,42 @@ test("Every protected role layout and page preserves instant-navigation validati
       `Expected ${relFile} to wrap protected UI and data hooks in <RequireCurrentUser>`,
     );
   }
+
+  // 5. All 12 feature pages wrapped directly in RequireCurrentUser place their feature component inside the guard
+  const guardedFeaturePages: Array<[string, string]> = [
+    ["src/app/admin/rates/page.tsx", "DeliveryRates"],
+    ["src/app/admin/reports/page.tsx", "ReportsAnalytics"],
+    ["src/app/admin/zones/page.tsx", "ZonesPricing"],
+    ["src/app/customer/addresses/page.tsx", "CustomerAddresses"],
+    ["src/app/customer/deliveries/page.tsx", "MyDeliveries"],
+    ["src/app/customer/deliveries/new/page.tsx", "CreateDelivery"],
+    ["src/app/customer/deliveries/[id]/page.tsx", "DeliveryDetailRoute"],
+    ["src/app/customer/payments/page.tsx", "CustomerPayments"],
+    ["src/app/customer/profile/page.tsx", "CustomerProfileView"],
+    ["src/app/merchant/api-keys/page.tsx", "ApiKeysManager"],
+    ["src/app/merchant/orders/page.tsx", "OrdersWithWebhookMessages"],
+    ["src/app/merchant/orders/new/page.tsx", "CreateOrderForm"],
+  ];
+
+  for (const [relPage, featureComponent] of guardedFeaturePages) {
+    const content = fs.readFileSync(path.join(FRONTEND_ROOT, relPage), "utf8");
+    assert.match(
+      content,
+      new RegExp(`<RequireCurrentUser\\b[\\s\\S]*<${featureComponent}\\b[\\s\\S]*</RequireCurrentUser>`),
+      `Expected ${relPage} to mount <${featureComponent}> inside <RequireCurrentUser>...</RequireCurrentUser>`,
+    );
+  }
+
+  // Customer delivery detail page stays a synchronous Server Component without async/props.params
+  const deliveryDetailPage = fs.readFileSync(
+    path.join(SRC_ROOT, "app", "customer", "deliveries", "[id]", "page.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    deliveryDetailPage,
+    /\basync\s+function\b/,
+    "src/app/customer/deliveries/[id]/page.tsx should stay synchronous and delegate dynamic id reading to DeliveryDetailRoute",
+  );
 });
 
 test("RequireCurrentUser renders fallback when user is null and mounts children only after authentication resolves", () => {
@@ -199,5 +270,106 @@ test("RequireCurrentUser renders fallback when user is null and mounts children 
     }),
   );
   assert.equal(readyHtml, "<div>Hello Ayesha Admin</div>");
+});
+
+test("DeliveryDetailRoute reads the dynamic id via useParams and mounts DeliveryDetail only after auth resolves", () => {
+  const React = nodeRequire("react") as typeof import("react");
+  const { renderToStaticMarkup } = nodeRequire("react-dom/server") as typeof import("react-dom/server");
+
+  const transpileAndLoad = (
+    filePath: string,
+    customRequire: (specifier: string) => unknown,
+  ): Record<string, unknown> => {
+    const source = fs.readFileSync(filePath, "utf8");
+    const transpiled = ts.transpileModule(source, {
+      fileName: filePath,
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+    });
+    const mod = { exports: {} as Record<string, unknown> };
+    const wrapper = vm.runInThisContext(
+      `(function (exports, require, module, __filename, __dirname) { ${transpiled.outputText}\n})`,
+      { filename: filePath },
+    ) as (
+      exportsObj: Record<string, unknown>,
+      req: (id: string) => unknown,
+      modObj: { exports: Record<string, unknown> },
+      file: string,
+      dir: string,
+    ) => void;
+    wrapper(mod.exports, customRequire, mod, filePath, path.dirname(filePath));
+    return mod.exports;
+  };
+
+  let mockUser: { id: string; fullName: string; role: string } | null = null;
+  const reqUserMod = transpileAndLoad(
+    path.join(SRC_ROOT, "features", "identity", "components", "require-current-user.tsx"),
+    (specifier) => (specifier === "./current-user" ? { useCurrentUser: () => mockUser } : nodeRequire(specifier)),
+  );
+  const RequireCurrentUser = reqUserMod.RequireCurrentUser as React.FC<{
+    fallback: React.ReactNode;
+    children?: React.ReactNode;
+  }>;
+
+  const observedIds: string[] = [];
+  let mockParams: { id?: string | string[] } = { id: "parcel-uuid-42" };
+  const routeMod = transpileAndLoad(
+    path.join(SRC_ROOT, "features", "delivery", "components", "delivery-detail-route.tsx"),
+    (specifier) => {
+      if (specifier === "next/navigation") {
+        return { useParams: () => mockParams };
+      }
+      if (specifier === "./delivery-detail") {
+        return {
+          DeliveryDetail: ({ id }: { id: string }) => {
+            observedIds.push(id);
+            return React.createElement("section", null, `DELIVERY:${id}`);
+          },
+        };
+      }
+      return nodeRequire(specifier);
+    },
+  );
+  const DeliveryDetailRoute = routeMod.DeliveryDetailRoute as React.FC;
+
+  // Pending auth: fallback renders; DeliveryDetail never mounts and no delivery hook can start
+  mockUser = null;
+  const pendingHtml = renderToStaticMarkup(
+    React.createElement(
+      RequireCurrentUser,
+      { fallback: React.createElement("div", null, "LOADING_DELIVERY") },
+      React.createElement(DeliveryDetailRoute),
+    ),
+  );
+  assert.equal(pendingHtml, "<div>LOADING_DELIVERY</div>");
+  assert.deepEqual(observedIds, []);
+
+  // Verified customer: DeliveryDetail mounts with exact dynamic id from useParams
+  mockUser = { id: "cust-1", fullName: "Nimali Perera", role: "CUSTOMER" };
+  const verifiedHtml = renderToStaticMarkup(
+    React.createElement(
+      RequireCurrentUser,
+      { fallback: React.createElement("div", null, "LOADING_DELIVERY") },
+      React.createElement(DeliveryDetailRoute),
+    ),
+  );
+  assert.equal(verifiedHtml, "<section>DELIVERY:parcel-uuid-42</section>");
+  assert.deepEqual(observedIds, ["parcel-uuid-42"]);
+
+  // Direct refresh with a different dynamic id forwards the new id cleanly
+  mockParams = { id: "parcel-uuid-99" };
+  const refreshedHtml = renderToStaticMarkup(
+    React.createElement(
+      RequireCurrentUser,
+      { fallback: React.createElement("div", null, "LOADING_DELIVERY") },
+      React.createElement(DeliveryDetailRoute),
+    ),
+  );
+  assert.equal(refreshedHtml, "<section>DELIVERY:parcel-uuid-99</section>");
+  assert.deepEqual(observedIds, ["parcel-uuid-42", "parcel-uuid-99"]);
 });
 
