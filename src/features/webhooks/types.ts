@@ -69,6 +69,10 @@ export interface WebhookDelivery {
   merchantOrderRef: string | null;
   status: DeliveryStatus;
   attempts: number;
+  /** Times the merchant retried this delivery (0-3). Automatic and admin retries don't change it; never reset. */
+  merchantRetries: number;
+  /** Retries the merchant still has; at 0 the merchant can't retry it any more (admins still can). */
+  merchantRetriesLeft: number;
   lastStatusCode: number | null;
   lastError: string | null;
   nextAttemptAt: string | null;
