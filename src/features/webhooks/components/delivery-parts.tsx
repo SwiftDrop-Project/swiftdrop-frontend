@@ -337,12 +337,21 @@ export function RetryButton({
   );
 }
 
-/** "2 of 6"; a test ping is tried once, so just "1 attempt". */
-export function attemptsText(delivery: WebhookDelivery): string {
-  if (delivery.eventType === "webhook.ping") {
-    return delivery.attempts === 1 ? "1 attempt" : `${delivery.attempts} attempts`;
-  }
-  return `${delivery.attempts} of ${MAX_ATTEMPTS}`;
+/**
+ * The attempts of the current round ("2 of 6"; a test ping is tried once, so "1 attempt") and, once a retry started
+ * a new round, every attempt so far, so earlier tries don't disappear: "1 of 6 · 7 in all". Right after a retry,
+ * before the first send of the new round: "Queued again · 6 so far".
+ */
+export function attemptsText(delivery: Pick<WebhookDelivery, "eventType" | "attempts" | "totalAttempts">): string {
+  const { attempts, totalAttempts } = delivery;
+  if (attempts === 0 && totalAttempts > 0) return `Queued again · ${totalAttempts} so far`;
+  const round =
+    delivery.eventType === "webhook.ping"
+      ? attempts === 1
+        ? "1 attempt"
+        : `${attempts} attempts`
+      : `${attempts} of ${MAX_ATTEMPTS}`;
+  return totalAttempts > attempts ? `${round} · ${totalAttempts} in all` : round;
 }
 
 /**

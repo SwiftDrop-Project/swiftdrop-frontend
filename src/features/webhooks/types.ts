@@ -68,7 +68,10 @@ export interface WebhookDelivery {
   /** The merchant's own order number. Null for a test ping or a parcel without one. */
   merchantOrderRef: string | null;
   status: DeliveryStatus;
+  /** Sends in the current round (at most 6; 1 for a test ping). A retry starts a new round at 0. */
   attempts: number;
+  /** Every send of this delivery, over all rounds (merchant and admin retries); never reset. */
+  totalAttempts: number;
   /** Times the merchant retried this delivery (0-3). Automatic and admin retries don't change it; never reset. */
   merchantRetries: number;
   /** Retries the merchant still has; at 0 the merchant can't retry it any more (admins still can). */

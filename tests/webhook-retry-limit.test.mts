@@ -57,7 +57,7 @@ type AdminDelivery = import("../src/features/webhooks/types").AdminWebhookDelive
 
 const labels = loadTsModule<typeof import("../src/features/webhooks/labels")>("@/features/webhooks/labels");
 const { canRetry, retriesText, retriesLeftAfterRetry, MERCHANT_RETRY_LIMIT } = labels;
-const { DeliveryList } = loadTsModule<typeof import("../src/features/webhooks/components/delivery-parts")>(
+const { DeliveryList, attemptsText } = loadTsModule<typeof import("../src/features/webhooks/components/delivery-parts")>(
   "@/features/webhooks/components/delivery-parts",
 );
 const React = nodeRequire("react") as typeof import("react");
@@ -76,6 +76,7 @@ function delivery(overrides: Partial<Delivery> = {}): Delivery {
     merchantOrderRef: "ORD-1042",
     status: "FAILED",
     attempts: 6,
+    totalAttempts: 6,
     merchantRetries: 0,
     merchantRetriesLeft: 3,
     lastStatusCode: 503,
@@ -196,4 +197,32 @@ test("deliveries that aren't failed show neither Retry nor a retry count", () =>
   ]);
   assert.equal(retryButtons(html), 0);
   assert.doesNotMatch(html, /retries left|No retries left/);
+});
+
+// ---------- attempts: the current round, and every try once a retry started a new one ----------
+
+const PING = "webhook.ping" as const;
+
+test("before any retry the attempts read as they always did", () => {
+  assert.equal(attemptsText({ eventType: "parcel.delivered", attempts: 0, totalAttempts: 0 }), "0 of 6");
+  assert.equal(attemptsText({ eventType: "parcel.delivered", attempts: 3, totalAttempts: 3 }), "3 of 6");
+  assert.equal(attemptsText({ eventType: PING, attempts: 0, totalAttempts: 0 }), "0 attempts");
+  assert.equal(attemptsText({ eventType: PING, attempts: 1, totalAttempts: 1 }), "1 attempt");
+});
+
+test("right after a retry it says it is queued, with the tries so far, instead of 0", () => {
+  assert.equal(attemptsText({ eventType: "parcel.delivered", attempts: 0, totalAttempts: 6 }), "Queued again · 6 so far");
+  assert.equal(attemptsText({ eventType: PING, attempts: 0, totalAttempts: 1 }), "Queued again · 1 so far");
+});
+
+test("after a retry the new round shows every try in all", () => {
+  assert.equal(attemptsText({ eventType: "parcel.delivered", attempts: 1, totalAttempts: 7 }), "1 of 6 · 7 in all");
+  assert.equal(attemptsText({ eventType: "parcel.delivered", attempts: 6, totalAttempts: 24 }), "6 of 6 · 24 in all");
+  assert.equal(attemptsText({ eventType: PING, attempts: 1, totalAttempts: 2 }), "1 attempt · 2 in all");
+  assert.equal(attemptsText({ eventType: PING, attempts: 1, totalAttempts: 4 }), "1 attempt · 4 in all");
+});
+
+test("the lists show the total of a retried delivery on phones and in the table", () => {
+  const html = renderList("merchant", [used(1, { status: "PENDING", attempts: 1, totalAttempts: 7 })]);
+  assert.equal(count(html, "1 of 6 · 7 in all"), 2);
 });

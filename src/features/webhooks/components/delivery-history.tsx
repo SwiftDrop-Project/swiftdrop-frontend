@@ -75,7 +75,7 @@ export function DeliveryHistory({ webhookId, refreshSignal }: { webhookId: strin
           If your server doesn&apos;t receive a message, we try again after 1 min, 5 min, 15 min, 1 h and 6 h. After{" "}
           {MAX_ATTEMPTS} tries, or if your server clearly refuses the message, it&apos;s marked Failed and you can
           send it again here, up to {MERCHANT_RETRY_LIMIT} times (10 seconds after its last try). A test ping is
-          tried once.
+          tried once. A retry starts the count of attempts again; &quot;in all&quot; shows every try so far.
         </p>
       </CardContent>
     </Card>

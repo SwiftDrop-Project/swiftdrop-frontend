@@ -149,7 +149,8 @@ export function AdminWebhookLogs() {
             When a merchant&apos;s server doesn&apos;t receive a message, we try again after 1 min, 5 min, 15 min,
             1 h and 6 h. After {MAX_ATTEMPTS} tries, or if the server clearly refuses the message, it&apos;s marked
             Failed. Retry sends it again with a new set of attempts. A test ping is tried once. Merchants can retry
-            a delivery up to {MERCHANT_RETRY_LIMIT} times; your retries don&apos;t count toward that.
+            a delivery up to {MERCHANT_RETRY_LIMIT} times; your retries don&apos;t count toward that. A retry starts
+            the count of attempts again; &quot;in all&quot; shows every try so far.
           </p>
         </CardContent>
       </Card>
