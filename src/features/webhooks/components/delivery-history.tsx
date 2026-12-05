@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { webhooksApi } from "../api";
 import { type DeliveryLoader, useDeliveries } from "../hooks/use-deliveries";
 import { useDeliveryFilters } from "../hooks/use-delivery-filters";
-import { MAX_ATTEMPTS } from "../labels";
+import { MAX_ATTEMPTS, MERCHANT_RETRY_LIMIT } from "../labels";
 import type { WebhookDelivery } from "../types";
 import { DeliveryFilters } from "./delivery-filters";
 import { DeliveryList, deliveriesEmptyTitle } from "./delivery-parts";
@@ -74,7 +74,8 @@ export function DeliveryHistory({ webhookId, refreshSignal }: { webhookId: strin
         <p className="text-body-sm text-grey-600">
           If your server doesn&apos;t receive a message, we try again after 1 min, 5 min, 15 min, 1 h and 6 h. After{" "}
           {MAX_ATTEMPTS} tries, or if your server clearly refuses the message, it&apos;s marked Failed and you can
-          send it again here (10 seconds after its last try). A test ping is tried once.
+          send it again here, up to {MERCHANT_RETRY_LIMIT} times (10 seconds after its last try). A test ping is
+          tried once.
         </p>
       </CardContent>
     </Card>
