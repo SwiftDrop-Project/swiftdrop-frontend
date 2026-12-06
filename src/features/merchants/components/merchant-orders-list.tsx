@@ -21,6 +21,7 @@ import {
 import { ListPage } from "@/components/layout/list-page";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { PAYMENT_METHOD_LABEL } from "@/features/delivery";
+import { useDistrictName } from "@/features/dispatch";
 import { isApiError } from "@/lib/api";
 import { formatDate, formatPhone, formatRs, formatTrackingNumber } from "@/lib/format";
 import type { ParcelStatus } from "@/types";
@@ -58,6 +59,7 @@ export function MerchantOrdersList({
 }: {
   renderOrderDetails?: (order: MerchantOrder) => React.ReactNode;
 } = {}) {
+  const { name: districtName } = useDistrictName();
   const [filter, setFilter] = React.useState<Filter>("ALL");
   const [page, setPage] = React.useState(0);
   const [attempt, setAttempt] = React.useState(0);
@@ -226,29 +228,38 @@ export function MerchantOrdersList({
                     <StatusBadge status={selected.status} />
                   </div>
                 </div>
-                <dl className="grid grid-cols-2 gap-4 text-body-sm">
-                  <OrderField label="Recipient">
-                    {selected.recipient.name}
-                    <span className="block text-grey-600 tabular-nums">{formatPhone(selected.recipient.phone)}</span>
-                  </OrderField>
-                  <OrderField label="Created">
-                    <span className="tabular-nums">{formatDate(selected.createdAt)}</span>
-                  </OrderField>
-                  <OrderField label="Weight">
-                    <span className="tabular-nums">{selected.weightKg} kg</span>
-                  </OrderField>
-                  <OrderField label="Cash on delivery">
-                    <span className="tabular-nums">
-                      {selected.codAmount !== null ? formatRs(selected.codAmount) : "None"}
-                    </span>
-                  </OrderField>
-                  {selected.paymentMethod ? (
-                    <OrderField label="Delivery fee">
-                      <span className="tabular-nums">{formatRs(selected.feeAmount)}</span>
-                      <span className="block text-grey-600">{PAYMENT_METHOD_LABEL[selected.paymentMethod]}</span>
-                    </OrderField>
-                  ) : null}
-                </dl>
+                <section aria-labelledby="merchant-order-summary" className="rounded-lg border border-grey-200 p-5">
+                  <h3 id="merchant-order-summary" className="mb-4 text-label text-grey-900">Order summary</h3>
+                  <dl className="flex flex-col gap-4 text-body-sm">
+                    <OrderSummaryRow label="Pickup">
+                      <span className="block">{selected.pickup.name} · {selected.pickup.city}, {districtName(selected.pickup.district)}</span>
+                      <span className="block text-grey-600">{selected.pickup.addressLine}</span>
+                    </OrderSummaryRow>
+                    <OrderSummaryRow label="Dropoff">
+                      <span className="block">{selected.recipient.name} · {selected.recipient.city}, {districtName(selected.recipient.district)}</span>
+                      <span className="block text-grey-600">{selected.recipient.addressLine}</span>
+                      <span className="block text-grey-600 tabular-nums">{formatPhone(selected.recipient.phone)}</span>
+                    </OrderSummaryRow>
+                    <OrderSummaryRow label="Weight"><span className="tabular-nums">{selected.weightKg} kg</span></OrderSummaryRow>
+                    {selected.size ? (
+                      <OrderSummaryRow label="Dimensions">
+                        <span className="tabular-nums">{selected.size.lengthCm} × {selected.size.widthCm} × {selected.size.heightCm} cm</span>
+                      </OrderSummaryRow>
+                    ) : null}
+                    <OrderSummaryRow label="Cash on delivery">
+                      <span className="tabular-nums">{selected.codAmount !== null ? formatRs(selected.codAmount) : "None"}</span>
+                    </OrderSummaryRow>
+                    <OrderSummaryRow label="Your reference">{selected.merchantOrderRef ?? "None"}</OrderSummaryRow>
+                    {selected.instructions ? <OrderSummaryRow label="Instructions">{selected.instructions}</OrderSummaryRow> : null}
+                    <OrderSummaryRow label="Created"><span className="tabular-nums">{formatDate(selected.createdAt)}</span></OrderSummaryRow>
+                    {selected.paymentMethod ? (
+                      <OrderSummaryRow label="Delivery fee">
+                        <span className="block tabular-nums">{formatRs(selected.feeAmount)}</span>
+                        <span className="block text-grey-600">{PAYMENT_METHOD_LABEL[selected.paymentMethod]}</span>
+                      </OrderSummaryRow>
+                    ) : null}
+                  </dl>
+                </section>
                 {renderOrderDetails(selected)}
               </div>
             ) : null}
@@ -259,11 +270,11 @@ export function MerchantOrdersList({
   );
 }
 
-function OrderField({ label, children }: { label: string; children: React.ReactNode }) {
+function OrderSummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-caption text-grey-600">{label}</dt>
-      <dd className="text-grey-900">{children}</dd>
+    <div className="grid grid-cols-[minmax(5rem,1fr)_2fr] gap-3">
+      <dt className="text-grey-600">{label}</dt>
+      <dd className="min-w-0 break-words text-right text-grey-900">{children}</dd>
     </div>
   );
 }
