@@ -133,9 +133,7 @@ export function DeliveryList<T extends WebhookDelivery>({
               <TableHead>Attempts</TableHead>
               <TableHead>Last result</TableHead>
               <TableHead>Created</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
+              <TableHead>Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -171,14 +169,12 @@ export function DeliveryList<T extends WebhookDelivery>({
                       </span>
                     ) : null}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <RetryButton
-                      delivery={delivery}
-                      audience={audience}
-                      onRetry={onRetry}
-                      onRetried={reload}
-                      align="end"
-                    />
+                  <TableCell>
+                    {delivery.status === "FAILED" ? (
+                      <RetryButton delivery={delivery} audience={audience} onRetry={onRetry} onRetried={reload} />
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                 </TableRow>
               ))
@@ -265,14 +261,11 @@ export function RetryButton({
   audience,
   onRetry,
   onRetried,
-  align = "start",
 }: {
   delivery: WebhookDelivery;
   audience: DeliveryAudience;
   onRetry: (deliveryId: string) => Promise<WebhookDelivery>;
   onRetried: () => void;
-  /** "end" in the table's last column, so the button and the line under it line up on the right. */
-  align?: "start" | "end";
 }) {
   const [busy, setBusy] = React.useState(false);
   const cooldownKey = `retry:${delivery.id}`;
@@ -284,7 +277,7 @@ export function RetryButton({
 
   if (!canRetry(delivery, audience)) {
     return (
-      <div className={align === "end" ? "flex flex-col items-end" : "flex flex-col"}>
+      <div className="flex flex-col">
         <span className="text-body-sm text-grey-900">No retries left</span>
         <span className="text-caption text-grey-600">Contact support if it still fails.</span>
       </div>
@@ -327,7 +320,7 @@ export function RetryButton({
   }
 
   return (
-    <div className={align === "end" ? "flex flex-col items-end gap-1" : "flex flex-col items-start gap-1"}>
+    <div className="flex flex-col items-start gap-1">
       <Button variant="secondary" onClick={retry} loading={busy} disabled={wait > 0}>
         <RotateCw aria-hidden="true" />
         {wait > 0 ? `Retry (${wait} s)` : "Retry"}

@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { History, MoreHorizontal, Pencil, Power, PowerOff, RefreshCw, Send } from "lucide-react";
+import { MoreHorizontal, Pencil, Power, PowerOff, RefreshCw, Send } from "lucide-react";
 import * as React from "react";
 import {
   AlertDialog,
@@ -116,15 +115,12 @@ export function WebhookActions({
   onTestSent,
   onStale,
   existing,
-  deliveriesHref,
 }: {
   webhook: Webhook;
   onChange: (webhook: Webhook) => void;
   onTestSent?: () => void;
   onStale?: () => void;
   existing?: readonly Webhook[];
-  /** The webhook's own page (delivery history, search, setup guide); left out on that page itself. */
-  deliveriesHref?: string;
 }) {
   const [dialog, setDialog] = React.useState<OpenDialog>(null);
   const [secret, setSecret] = React.useState<string | null>(null);
@@ -190,17 +186,6 @@ export function WebhookActions({
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {deliveriesHref ? (
-            <>
-              <DropdownMenuItem asChild>
-                <Link href={deliveriesHref}>
-                  <History aria-hidden="true" />
-                  View deliveries
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          ) : null}
           <DropdownMenuItem onSelect={sendTest} disabled={testWait > 0}>
             <Send />
             {testWait > 0 ? `Send test (${testWait} s)` : "Send test"}

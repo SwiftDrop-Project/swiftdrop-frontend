@@ -32,7 +32,16 @@ import { WebhookActions, turnOnWebhook } from "./webhook-actions";
 import { WebhookFormDialog } from "./webhook-form-dialog";
 import { WebhookGuideButton } from "./webhook-guide";
 
-const COLUMNS = 5;
+const COLUMNS = 6;
+
+/**
+ * The 5 data columns share the table's width equally (the ⋯ column is only as wide as its button). A column whose
+ * content needs more (all 7 events, a long address) grows, and the others give way evenly.
+ */
+const EVEN = "w-1/5";
+
+/** Cell content stays on one line, so the column widths above decide the layout. */
+const FIT = "whitespace-nowrap";
 
 /**
  * /merchant/webhooks: the merchant's webhook endpoints, with add, edit, test, rotate secret and turn off/on.
@@ -40,7 +49,7 @@ const COLUMNS = 5;
  */
 export function WebhookList() {
   const user = useCurrentUser();
-  const webhooks = useWebhooks();
+  const webhooks = useWebhooks(user?.id);
   const [adding, setAdding] = React.useState(false);
   const [created, setCreated] = React.useState<string | null>(null);
   const [notApproved, setNotApproved] = React.useState(false);
@@ -149,7 +158,6 @@ export function WebhookList() {
                       onChange={webhooks.upsert}
                       onStale={webhooks.refresh}
                       existing={list}
-                      deliveriesHref={webhookHref(webhook.id)}
                     />
                   </div>
                   <EventChips eventTypes={webhook.eventTypes} />
@@ -168,11 +176,12 @@ export function WebhookList() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Endpoint</TableHead>
-                    <TableHead>Events</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Added</TableHead>
-                    <TableHead>
+                    <TableHead className={EVEN}>Endpoint</TableHead>
+                    <TableHead className={EVEN}>Events</TableHead>
+                    <TableHead className={EVEN}>Status</TableHead>
+                    <TableHead className={EVEN}>Added</TableHead>
+                    <TableHead className={EVEN}>Deliveries</TableHead>
+                    <TableHead className="w-px">
                       <span className="sr-only">Actions</span>
                     </TableHead>
                   </TableRow>
@@ -191,23 +200,29 @@ export function WebhookList() {
                   ) : (
                     list.map((webhook) => (
                       <TableRow key={webhook.id}>
-                        <TableCell className="max-w-sm">
+                        <TableCell className={FIT}>
                           <EndpointCell url={webhook.url} href={webhookHref(webhook.id)} />
                         </TableCell>
-                        <TableCell className="min-w-64">
-                          <EventChips eventTypes={webhook.eventTypes} />
+                        <TableCell className={FIT}>
+                          <EventChips eventTypes={webhook.eventTypes} columns={3} />
                         </TableCell>
-                        <TableCell>
+                        <TableCell className={FIT}>
                           <ActiveBadge active={webhook.active} />
                         </TableCell>
-                        <TableCell className="whitespace-nowrap tabular-nums">{formatDate(webhook.createdAt)}</TableCell>
-                        <TableCell className="w-12 text-right">
+                        <TableCell className={`${FIT} tabular-nums`}>{formatDate(webhook.createdAt)}</TableCell>
+                        <TableCell className={FIT}>
+                          <Button asChild variant="secondary" className="whitespace-nowrap">
+                            <Link href={webhookHref(webhook.id)}>
+                              View deliveries
+                            </Link>
+                          </Button>
+                        </TableCell>
+                        <TableCell className="w-px text-right">
                           <WebhookActions
                       webhook={webhook}
                       onChange={webhooks.upsert}
                       onStale={webhooks.refresh}
                       existing={list}
-                      deliveriesHref={webhookHref(webhook.id)}
                     />
                         </TableCell>
                       </TableRow>
@@ -267,7 +282,7 @@ function EndpointCell({ url, href }: { url: string; href: string }) {
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex max-w-sm min-w-0 items-center gap-2">
       <div className="flex min-w-0 flex-col">
         <Link
           href={href}

@@ -12,8 +12,9 @@ import { DeliveryFilters } from "./delivery-filters";
 import { DeliveryList, deliveriesEmptyTitle } from "./delivery-parts";
 
 /**
- * The delivery history of one webhook, newest first: search (tracking number, order number or an id), event,
- * status and date filters, pages of 20, Retry on failed deliveries. Any filter change starts again at page 1.
+ * The delivery history of one webhook, newest first: event, status and date filters (no search box here; the admin's
+ * Webhook Logs and an order's messages search), pages of 20, Retry on failed deliveries. Any filter change starts
+ * again at page 1.
  * `refreshSignal` changes when the parent queued something (e.g. "Send test"), so the list loads again.
  */
 export function DeliveryHistory({ webhookId, refreshSignal }: { webhookId: string; refreshSignal: number }) {
@@ -54,6 +55,7 @@ export function DeliveryHistory({ webhookId, refreshSignal }: { webhookId: strin
         onSearchTextChange={setSearchText}
         onChange={update}
         clearButton={clearButton}
+        hideSearch
       />
 
       <DeliveryList
@@ -62,7 +64,7 @@ export function DeliveryHistory({ webhookId, refreshSignal }: { webhookId: strin
         emptyTitle={deliveriesEmptyTitle(filters, filtered)}
         emptyText={
           filtered
-            ? "Try another search, event, status or dates, or clear the filters."
+            ? "Try another event, status or dates, or clear the filters."
             : "Send a test to check your endpoint. Parcel events appear here as your orders move."
         }
         clearButton={clearButton}

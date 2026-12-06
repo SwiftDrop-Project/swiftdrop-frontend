@@ -199,6 +199,16 @@ test("deliveries that aren't failed show neither Retry nor a retry count", () =>
   assert.doesNotMatch(html, /retries left|No retries left/);
 });
 
+test("the table's Action column shows a dash when there is nothing to do", () => {
+  const html = renderList("merchant", [
+    used(0, { id: "b1", status: "SUCCEEDED", deliveredAt: "2026-12-05T04:31:00Z", lastStatusCode: 200, lastError: null }),
+    used(1, { id: "b2" }),
+  ]);
+  assert.match(html, /<th[^>]*>Action<\/th>/);
+  assert.equal(count(html, ">—<"), 1, "only the succeeded delivery");
+  assert.equal(retryButtons(html), 2, "the failed one still gets Retry on phones and in the table");
+});
+
 // ---------- attempts: the current round, and every try once a retry started a new one ----------
 
 const PING = "webhook.ping" as const;
@@ -225,4 +235,102 @@ test("after a retry the new round shows every try in all", () => {
 test("the lists show the total of a retried delivery on phones and in the table", () => {
   const html = renderList("merchant", [used(1, { status: "PENDING", attempts: 1, totalAttempts: 7 })]);
   assert.equal(count(html, "1 of 6 · 7 in all"), 2);
+});
+
+// ---------- filters: one webhook's own history has no search box ----------
+
+const { DeliveryFilters } = loadTsModule<typeof import("../src/features/webhooks/components/delivery-filters")>(
+  "@/features/webhooks/components/delivery-filters",
+);
+
+function renderFilters(props: { hideSearch?: boolean; clearButton?: string }): string {
+  return renderToStaticMarkup(
+    React.createElement(DeliveryFilters, {
+      idPrefix: "test",
+      filters: { status: "", eventType: "", search: "", from: "", to: "" },
+      searchText: "",
+      onSearchTextChange: () => {},
+      onChange: () => {},
+      clearButton: props.clearButton ?? null,
+      hideSearch: props.hideSearch,
+    }),
+  );
+}
+
+test("the filters show the search box unless it is hidden", () => {
+  assert.match(renderFilters({}), /type="search"/);
+  const hidden = renderFilters({ hideSearch: true });
+  assert.doesNotMatch(hidden, /type="search"|Search tracking number/);
+  assert.match(hidden, /All events/, "the other filters stay");
+});
+
+test("without the search box the clear button still shows while a filter is set", () => {
+  assert.match(renderFilters({ hideSearch: true, clearButton: "Clear filters" }), /Clear filters/);
+});
+
+/* ---------------------------------------------------------------- Opening a webhook's page quickly */
+
+type CacheModule = typeof import("../src/features/webhooks/hooks/webhook-cache");
+const webhookCache = loadTsModule<CacheModule>("@/features/webhooks/hooks/webhook-cache");
+type Webhook = import("../src/features/webhooks/types").Webhook;
+
+const WEBHOOK: Webhook = {
+  id: "8d2f1c4e-0000-4000-8000-000000000001",
+  url: "https://shop.example.com/hooks/swiftdrop",
+  eventTypes: ["parcel.created"],
+  active: true,
+  createdAt: "2026-11-14T08:00:00Z",
+  updatedAt: "2026-11-14T08:00:00Z",
+} as Webhook;
+
+function readSrc(relative: string): string {
+  return fs.readFileSync(path.join(SRC_ROOT, relative), "utf8");
+}
+
+test("the kept list of webhooks is only given back to the user it belongs to", () => {
+  webhookCache.clearCachedWebhooks();
+  assert.equal(webhookCache.readCachedWebhooks("merchant-a"), undefined);
+
+  webhookCache.writeCachedWebhooks("merchant-a", [WEBHOOK]);
+  assert.deepEqual(webhookCache.readCachedWebhooks("merchant-a"), [WEBHOOK]);
+  assert.equal(webhookCache.readCachedWebhooks("merchant-b"), undefined);
+
+  webhookCache.writeCachedWebhooks("merchant-b", []);
+  assert.equal(webhookCache.readCachedWebhooks("merchant-a"), undefined, "another user's list replaces it");
+
+  webhookCache.clearCachedWebhooks();
+  assert.equal(webhookCache.readCachedWebhooks("merchant-b"), undefined);
+});
+
+test("the kept list never holds a secret", () => {
+  webhookCache.clearCachedWebhooks();
+  webhookCache.writeCachedWebhooks("merchant-a", [{ ...WEBHOOK, secret: "whsec_do_not_keep" } as Webhook]);
+  const [kept] = webhookCache.readCachedWebhooks("merchant-a") ?? [];
+  assert.deepEqual(kept, WEBHOOK);
+  assert.equal(JSON.stringify(kept).includes("whsec_"), false);
+  webhookCache.clearCachedWebhooks();
+});
+
+test("useWebhooks starts from the user's kept list and keeps it up to date", () => {
+  const source = readSrc("features/webhooks/hooks/use-webhooks.ts");
+  assert.match(source, /export function useWebhooks\(ownerId\?: string\)/);
+  assert.match(source, /readCachedWebhooks\(ownerId\)/);
+  assert.match(source, /if \(ownerId && state\.status === "ready"\) writeCachedWebhooks\(ownerId, state\.webhooks\)/);
+  assert.match(readSrc("features/webhooks/components/webhook-list.tsx"), /useWebhooks\(user\?\.id\)/);
+  assert.match(readSrc("features/webhooks/components/webhook-detail.tsx"), /useWebhooks\(user\?\.id\)/);
+});
+
+test("a webhook's deliveries start loading from the id in the address, before the list arrives", () => {
+  const source = readSrc("features/webhooks/components/webhook-detail.tsx");
+  const loading = source.slice(source.indexOf('if (webhooks.status === "loading")'), source.indexOf('if (webhooks.status === "error")'));
+  assert.match(loading, /<WebhookTabs webhookId=\{id\} refreshSignal=\{refreshSignal\} \/>/);
+  // the same place in the page once loaded, so the deliveries aren't loaded twice
+  assert.match(source, /\) : null\}\s*<WebhookTabs webhookId=\{webhook\.id\} refreshSignal=\{refreshSignal\} \/>\s*<\/DetailPage>/);
+  assert.equal((source.match(/<DeliveryHistory /g) ?? []).length, 1, "DeliveryHistory is only rendered by WebhookTabs");
+});
+
+test("a click on a webhook shows its skeleton at once", () => {
+  const loading = readSrc("app/merchant/webhooks/[id]/loading.tsx");
+  assert.match(loading, /return <WebhookDetailSkeleton \/>/);
+  assert.match(readSrc("app/merchant/webhooks/[id]/page.tsx"), /fallback=\{<WebhookDetailSkeleton \/>\}/);
 });
