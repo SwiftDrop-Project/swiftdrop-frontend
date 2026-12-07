@@ -26,8 +26,11 @@ import {
   DELIVERY_STATUS_TONE,
   MAX_ATTEMPTS,
   type DeliveryAudience,
+  canRetry,
   deliveryEventLabel,
   lastResult,
+  retriesLeftAfterRetry,
+  retriesText,
   timeUntil,
 } from "../labels";
 import type { DeliveryFilterValues, DeliveryStatus, WebhookDelivery } from "../types";
@@ -65,7 +68,7 @@ export function DeliveryList<T extends WebhookDelivery>({
   emptyText: string;
   /** Shown in the empty and error states while a filter is set. */
   clearButton?: React.ReactNode;
-  onRetry: (deliveryId: string) => Promise<unknown>;
+  onRetry: (deliveryId: string) => Promise<WebhookDelivery>;
   onPageChange: (page: number) => void;
 }) {
   const { reload } = deliveries;
@@ -114,9 +117,7 @@ export function DeliveryList<T extends WebhookDelivery>({
             <span className="text-caption text-grey-600 tabular-nums">
               {attemptsText(delivery)} · {formatDateTime(delivery.createdAt)}
             </span>
-            {delivery.status === "FAILED" ? (
-              <RetryButton deliveryId={delivery.id} onRetry={onRetry} onRetried={reload} />
-            ) : null}
+            <RetryButton delivery={delivery} audience={audience} onRetry={onRetry} onRetried={reload} />
           </li>
         ))}
       </ul>
@@ -132,9 +133,7 @@ export function DeliveryList<T extends WebhookDelivery>({
               <TableHead>Attempts</TableHead>
               <TableHead>Last result</TableHead>
               <TableHead>Created</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
+              <TableHead>Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -170,10 +169,12 @@ export function DeliveryList<T extends WebhookDelivery>({
                       </span>
                     ) : null}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell>
                     {delivery.status === "FAILED" ? (
-                      <RetryButton deliveryId={delivery.id} onRetry={onRetry} onRetried={reload} />
-                    ) : null}
+                      <RetryButton delivery={delivery} audience={audience} onRetry={onRetry} onRetried={reload} />
+                    ) : (
+                      "—"
+                    )}
                   </TableCell>
                 </TableRow>
               ))
@@ -250,30 +251,61 @@ function LastResult({ delivery, audience }: { delivery: WebhookDelivery; audienc
   );
 }
 
+/**
+ * Retry for a FAILED delivery, with the merchant's retries under it ("2 of 3 retries left"; admins see how many the
+ * merchant used). A merchant with no retries left gets a short explanation instead of the button; admins can always
+ * retry. Renders nothing for a delivery that isn't FAILED.
+ */
 export function RetryButton({
-  deliveryId,
+  delivery,
+  audience,
   onRetry,
   onRetried,
 }: {
-  deliveryId: string;
-  onRetry: (deliveryId: string) => Promise<unknown>;
+  delivery: WebhookDelivery;
+  audience: DeliveryAudience;
+  onRetry: (deliveryId: string) => Promise<WebhookDelivery>;
   onRetried: () => void;
 }) {
   const [busy, setBusy] = React.useState(false);
-  const cooldownKey = `retry:${deliveryId}`;
+  const cooldownKey = `retry:${delivery.id}`;
   const wait = useCooldown(cooldownKey);
+
+  if (delivery.status !== "FAILED") return null;
+
+  const retries = retriesText(delivery, audience);
+
+  if (!canRetry(delivery, audience)) {
+    return (
+      <div className="flex flex-col">
+        <span className="text-body-sm text-grey-900">No retries left</span>
+        <span className="text-caption text-grey-600">Contact support if it still fails.</span>
+      </div>
+    );
+  }
 
   async function retry() {
     setBusy(true);
     try {
-      await onRetry(deliveryId);
-      toast({ tone: "success", title: "Delivery queued again", description: "It will be sent within a few seconds." });
+      const retried = await onRetry(delivery.id);
+      const left = audience === "merchant" ? ` ${retriesLeftAfterRetry(retried.merchantRetriesLeft)}` : "";
+      toast({
+        tone: "success",
+        title: "Delivery queued again",
+        description: `It will be sent within a few seconds.${left}`,
+      });
       onRetried();
     } catch (error) {
       if (isApiError(error) && error.code === "TOO_MANY_REQUESTS") {
         // it just failed, or too many tests and retries this minute: the button counts down the wait
         startCooldown(cooldownKey, error.retryAfterSeconds ?? RETRY_WAIT_FALLBACK_SECONDS);
         toast({ tone: "error", title: "Please wait a moment", description: retryMessage(error) });
+        return;
+      }
+      if (isApiError(error) && error.code === "WEBHOOK_RETRY_LIMIT_REACHED") {
+        // used up meanwhile, e.g. in another tab: the reload shows "No retries left"
+        toast({ tone: "error", title: "No retries left", description: error.message });
+        onRetried();
         return;
       }
       toast({
@@ -288,19 +320,31 @@ export function RetryButton({
   }
 
   return (
-    <Button variant="secondary" onClick={retry} loading={busy} disabled={wait > 0}>
-      <RotateCw aria-hidden="true" />
-      {wait > 0 ? `Retry (${wait} s)` : "Retry"}
-    </Button>
+    <div className="flex flex-col items-start gap-1">
+      <Button variant="secondary" onClick={retry} loading={busy} disabled={wait > 0}>
+        <RotateCw aria-hidden="true" />
+        {wait > 0 ? `Retry (${wait} s)` : "Retry"}
+      </Button>
+      {retries ? <span className="text-caption text-grey-600 tabular-nums">{retries}</span> : null}
+    </div>
   );
 }
 
-/** "2 of 6"; a test ping is tried once, so just "1 attempt". */
-export function attemptsText(delivery: WebhookDelivery): string {
-  if (delivery.eventType === "webhook.ping") {
-    return delivery.attempts === 1 ? "1 attempt" : `${delivery.attempts} attempts`;
-  }
-  return `${delivery.attempts} of ${MAX_ATTEMPTS}`;
+/**
+ * The attempts of the current round ("2 of 6"; a test ping is tried once, so "1 attempt") and, once a retry started
+ * a new round, every attempt so far, so earlier tries don't disappear: "1 of 6 · 7 in all". Right after a retry,
+ * before the first send of the new round: "Queued again · 6 so far".
+ */
+export function attemptsText(delivery: Pick<WebhookDelivery, "eventType" | "attempts" | "totalAttempts">): string {
+  const { attempts, totalAttempts } = delivery;
+  if (attempts === 0 && totalAttempts > 0) return `Queued again · ${totalAttempts} so far`;
+  const round =
+    delivery.eventType === "webhook.ping"
+      ? attempts === 1
+        ? "1 attempt"
+        : `${attempts} attempts`
+      : `${attempts} of ${MAX_ATTEMPTS}`;
+  return totalAttempts > attempts ? `${round} · ${totalAttempts} in all` : round;
 }
 
 /**

@@ -100,7 +100,11 @@ export const webhooksApi = {
       signal,
     }),
 
-  /** Sends a FAILED delivery again with a new set of attempts; 409 WEBHOOK_DELIVERY_NOT_RETRYABLE otherwise. */
+  /**
+   * Sends a FAILED delivery again with a new set of attempts, at most 3 times per delivery (test pings too); the
+   * response has the new `merchantRetriesLeft`. 409 WEBHOOK_DELIVERY_NOT_RETRYABLE when it isn't FAILED,
+   * 409 WEBHOOK_RETRY_LIMIT_REACHED after 3 retries, 429 (Retry-After) within 10 seconds of its last attempt.
+   */
   retry: (deliveryId: string) =>
     apiFetch<WebhookDelivery>(`${BASE}/deliveries/${encodeURIComponent(deliveryId)}/retry`, { method: "POST" }),
 };
@@ -144,7 +148,10 @@ export const adminWebhooksApi = {
       signal,
     }),
 
-  /** Same as the merchant retry: a FAILED delivery gets a new set of attempts; 409 WEBHOOK_DELIVERY_NOT_RETRYABLE otherwise. */
+  /**
+   * Same as the merchant retry, without the merchant's limit or wait: a FAILED delivery gets a new set of attempts;
+   * 409 WEBHOOK_DELIVERY_NOT_RETRYABLE otherwise. Doesn't use or give back the merchant's retries.
+   */
   retry: (deliveryId: string) =>
     apiFetch<AdminWebhookDelivery>(`${ADMIN_BASE}/deliveries/${encodeURIComponent(deliveryId)}/retry`, {
       method: "POST",

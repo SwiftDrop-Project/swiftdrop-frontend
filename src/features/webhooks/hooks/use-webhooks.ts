@@ -4,6 +4,7 @@ import * as React from "react";
 import { isApiError } from "@/lib/api";
 import { webhooksApi } from "../api";
 import type { Webhook } from "../types";
+import { readCachedWebhooks, toWebhook, writeCachedWebhooks } from "./webhook-cache";
 
 const UNKNOWN_ERROR = "Something went wrong. Try again in a moment.";
 
@@ -15,10 +16,19 @@ type State =
 /**
  * The merchant's webhooks. Changes made in dialogs update the list in place (`upsert`), so the table never flashes
  * back to a loading state after an action; `reload` fetches the list again from the server.
+ *
+ * With `ownerId` (the logged-in user's id) the list is also kept in memory for that user (see webhook-cache): the
+ * next page that needs it starts from that copy straight away and loads the latest in the background, keeping the
+ * copy on screen if that fails.
  */
-export function useWebhooks() {
+export function useWebhooks(ownerId?: string) {
   const [attempt, setAttempt] = React.useState(0);
-  const [state, setState] = React.useState<State>({ status: "loading", webhooks: undefined, error: undefined });
+  const [state, setState] = React.useState<State>(() => {
+    const cached = ownerId ? readCachedWebhooks(ownerId) : undefined;
+    return cached
+      ? { status: "ready", webhooks: cached, error: undefined }
+      : { status: "loading", webhooks: undefined, error: undefined };
+  });
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -27,10 +37,19 @@ export function useWebhooks() {
       .then((webhooks) => setState({ status: "ready", webhooks, error: undefined }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setState({ status: "error", webhooks: undefined, error: isApiError(error) ? error.message : UNKNOWN_ERROR });
+        const message = isApiError(error) ? error.message : UNKNOWN_ERROR;
+        // a failed background refresh keeps the rows already on screen
+        setState((current) =>
+          current.status === "ready" ? current : { status: "error", webhooks: undefined, error: message },
+        );
       });
     return () => controller.abort();
   }, [attempt]);
+
+  // every change (load, refresh, upsert) is copied to the cache, so the list and a webhook's page always agree
+  React.useEffect(() => {
+    if (ownerId && state.status === "ready") writeCachedWebhooks(ownerId, state.webhooks);
+  }, [ownerId, state]);
 
   const reload = React.useCallback(() => {
     setState({ status: "loading", webhooks: undefined, error: undefined });
@@ -53,10 +72,4 @@ export function useWebhooks() {
   }, []);
 
   return { ...state, reload, refresh, upsert };
-}
-
-/** Drops the secret if a create/rotate response is passed in: it must never stay in the list's state. */
-function toWebhook(webhook: Webhook): Webhook {
-  const { id, url, eventTypes, active, createdAt, updatedAt } = webhook;
-  return { id, url, eventTypes, active, createdAt, updatedAt };
 }

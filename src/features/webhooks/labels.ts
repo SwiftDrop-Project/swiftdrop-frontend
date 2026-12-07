@@ -50,6 +50,9 @@ export const MAX_ACTIVE_WEBHOOKS = 5;
 /** API.md "Delivery and retries": 6 attempts in all. */
 export const MAX_ATTEMPTS = 6;
 
+/** API.md "Limits": a merchant can retry one delivery at most 3 times; admins aren't limited. */
+export const MERCHANT_RETRY_LIMIT = 3;
+
 export function deliveryEventLabel(type: DeliveryEventType): string {
   return type === "webhook.ping" ? "Test ping" : WEBHOOK_EVENT_LABEL[type];
 }
@@ -77,6 +80,41 @@ export const DELIVERY_STATUS_TONE: Record<DeliveryStatus, BadgeTone> = {
 
 /** Who reads a delivery list: the merchant ("your server") or an admin ("the merchant's server"). */
 export type DeliveryAudience = "merchant" | "admin";
+
+/**
+ * Whether this audience gets a Retry button: only FAILED deliveries, and for merchants only while they have retries
+ * left. Only a convenience: the backend enforces the limit (409 WEBHOOK_RETRY_LIMIT_REACHED).
+ */
+export function canRetry(
+  delivery: Pick<WebhookDelivery, "status" | "merchantRetriesLeft">,
+  audience: DeliveryAudience,
+): boolean {
+  return delivery.status === "FAILED" && (audience === "admin" || delivery.merchantRetriesLeft > 0);
+}
+
+/**
+ * The merchant's retries in words: "2 of 3 retries left" or "No retries left" for the merchant; for admins
+ * "Merchant used 2 of 3 retries", or null while the merchant hasn't retried it (nothing worth showing).
+ */
+export function retriesText(
+  delivery: Pick<WebhookDelivery, "merchantRetries" | "merchantRetriesLeft">,
+  audience: DeliveryAudience,
+): string | null {
+  if (audience === "admin") {
+    return delivery.merchantRetries > 0
+      ? `Merchant used ${delivery.merchantRetries} of ${MERCHANT_RETRY_LIMIT} retries`
+      : null;
+  }
+  return delivery.merchantRetriesLeft > 0
+    ? `${delivery.merchantRetriesLeft} of ${MERCHANT_RETRY_LIMIT} retries left`
+    : "No retries left";
+}
+
+/** The end of the merchant's "queued again" message, from the retry's response: "1 retry left." */
+export function retriesLeftAfterRetry(left: number): string {
+  if (left <= 0) return "That was your last retry.";
+  return left === 1 ? "1 retry left." : `${left} retries left.`;
+}
 
 const SERVER_WORDS: Record<DeliveryAudience, { Server: string; server: string }> = {
   merchant: { Server: "Your server", server: "your server" },

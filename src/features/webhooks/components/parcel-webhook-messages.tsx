@@ -131,7 +131,7 @@ export function ParcelWebhookMessages(props: Props) {
 
 interface ListProps {
   items: WebhookDelivery[];
-  onRetry: (deliveryId: string) => Promise<unknown>;
+  onRetry: (deliveryId: string) => Promise<WebhookDelivery>;
   onRetried: () => void;
 }
 
@@ -199,11 +199,7 @@ function MessageList({
               {attemptsText(delivery)} · {formatDateTime(delivery.createdAt)}
               {next ? ` · next attempt ${next}` : null}
             </span>
-            {delivery.status === "FAILED" ? (
-              <div>
-                <RetryButton deliveryId={delivery.id} onRetry={onRetry} onRetried={onRetried} />
-              </div>
-            ) : null}
+            <RetryButton delivery={delivery} audience={audience} onRetry={onRetry} onRetried={onRetried} />
           </li>
         );
       })}
