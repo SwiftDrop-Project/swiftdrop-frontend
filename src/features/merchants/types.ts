@@ -1,5 +1,5 @@
 import type { ApprovalStatus } from "@/features/identity";
-import type { DeliveryContact, PaymentMethod } from "@/features/delivery";
+import type { DeliveryContact, ParcelSize, PaymentMethod } from "@/features/delivery";
 import type { DistrictCode, ParcelsPerMonth, ParcelStatus } from "@/types";
 
 /** Row of GET /admin/merchants. */
@@ -36,6 +36,8 @@ export interface MerchantOrder {
   currency: string;
   createdAt: string;
   updatedAt: string;
+  /** null for orders booked before sizes. */
+  size: ParcelSize | null;
   /** How the delivery fee is paid; null for orders made before payment methods. */
   paymentMethod: PaymentMethod | null;
 }
