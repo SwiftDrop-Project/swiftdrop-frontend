@@ -10,7 +10,7 @@ import { adminWebhooksApi } from "../api";
 import { type DeliveryLoader, useDeliveries } from "../hooks/use-deliveries";
 import { useDeliveryFilters } from "../hooks/use-delivery-filters";
 import { useMerchantNames } from "../hooks/use-merchant-names";
-import { MAX_ATTEMPTS } from "../labels";
+import { MAX_ATTEMPTS, MERCHANT_RETRY_LIMIT } from "../labels";
 import type { AdminWebhookDelivery } from "../types";
 import { DeliveryFilters } from "./delivery-filters";
 import { DeliveryList, deliveriesEmptyTitle } from "./delivery-parts";
@@ -148,7 +148,9 @@ export function AdminWebhookLogs() {
           <p className="text-body-sm text-grey-600">
             When a merchant&apos;s server doesn&apos;t receive a message, we try again after 1 min, 5 min, 15 min,
             1 h and 6 h. After {MAX_ATTEMPTS} tries, or if the server clearly refuses the message, it&apos;s marked
-            Failed. Retry sends it again with a new set of attempts. A test ping is tried once.
+            Failed. Retry sends it again with a new set of attempts. A test ping is tried once. Merchants can retry
+            a delivery up to {MERCHANT_RETRY_LIMIT} times; your retries don&apos;t count toward that. A retry starts
+            the count of attempts again; &quot;in all&quot; shows every try so far.
           </p>
         </CardContent>
       </Card>

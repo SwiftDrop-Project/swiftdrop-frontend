@@ -13,6 +13,8 @@ const MAX_SEARCH_LENGTH = 64;
 /**
  * Search (tracking number, order number or an id) on its own line, then event, status, from and to (2 per row on
  * tablets, 4 on desktops, stacked on phones). `extra` sits next to the search box, e.g. the admin's merchant filter.
+ * `hideSearch` leaves the search box out (one webhook's own history); the line then holds only `extra` and the clear
+ * button, and is left out while neither is shown.
  */
 export function DeliveryFilters({
   idPrefix,
@@ -22,6 +24,7 @@ export function DeliveryFilters({
   onChange,
   clearButton,
   extra,
+  hideSearch = false,
 }: {
   /** Keeps the field ids unique on the page. */
   idPrefix: string;
@@ -32,34 +35,41 @@ export function DeliveryFilters({
   /** Shown only while a filter is set. */
   clearButton: React.ReactNode;
   extra?: React.ReactNode;
+  hideSearch?: boolean;
 }) {
   const id = (name: string) => `${idPrefix}-${name}`;
 
   return (
     <div className="flex flex-col gap-3 border-b border-grey-200 px-4 py-4 sm:px-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="flex-1">
-          <label htmlFor={id("search")} className="sr-only">
-            Search deliveries
-          </label>
-          <Input
-            id={id("search")}
-            type="search"
-            size="md"
-            value={searchText}
-            maxLength={MAX_SEARCH_LENGTH}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Search tracking number, order number or ID"
-            onChange={(event) => onSearchTextChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") onChange({ search: searchText });
-            }}
-          />
+      {hideSearch && !extra && !clearButton ? null : (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {hideSearch ? (
+            <div className="hidden flex-1 sm:block" />
+          ) : (
+            <div className="flex-1">
+              <label htmlFor={id("search")} className="sr-only">
+                Search deliveries
+              </label>
+              <Input
+                id={id("search")}
+                type="search"
+                size="md"
+                value={searchText}
+                maxLength={MAX_SEARCH_LENGTH}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Search tracking number, order number or ID"
+                onChange={(event) => onSearchTextChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") onChange({ search: searchText });
+                }}
+              />
+            </div>
+          )}
+          {extra}
+          {clearButton}
         </div>
-        {extra}
-        {clearButton}
-      </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <FilterField id={id("event")} label="Event">
